@@ -589,7 +589,8 @@ class Product(models.Model):
         help_text='Список альтернативных названий, например ["пленка", "укрывной материал"]. В Excel — через «;».')
     search_text = models.TextField(default="", editable=False)
     category = models.CharField("Категория", max_length=128)
-    brand = models.CharField("Бренд", max_length=128, default="AutoTerra")
+    brand = models.CharField("Бренд", max_length=128, blank=True, default="",
+                             help_text="Реальный производитель из колонки «Бренд». Не указан — оставьте пустым.")
     description = models.TextField("Описание", blank=True)
     color = models.CharField("Цвет", max_length=128, blank=True)
     barcode = models.CharField("Баркод", max_length=64, blank=True, db_index=True)

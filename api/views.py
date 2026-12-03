@@ -3439,6 +3439,8 @@ def erp_stock_update(request):
                         product.status = item.get("status", "inStock" if product.quantity > 5 else "low" if product.quantity else "outOfStock")
                         if product.status not in dict(Product.STOCK_CHOICES):
                             raise ValueError("Некорректный статус")
+                        from .services.catalog_availability import imported_stock_status
+                        product.status = imported_stock_status(product.quantity, product.status)
                         if "is_active" in item:
                             if not isinstance(item["is_active"], bool):
                                 raise ValueError("is_active должен быть boolean")
@@ -4433,6 +4435,8 @@ def distributor_add_product(request):
     status = payload.get('status', 'inStock' if quantity > 5 else 'low' if quantity else 'outOfStock')
     if status not in dict(Product.STOCK_CHOICES):
         return JsonResponse({'detail': 'Некорректный статус товара'}, status=400)
+    from .services.catalog_availability import imported_stock_status
+    status = imported_stock_status(quantity, status)
     from api.services.product_names import normalize_product_synonyms
     try:
         synonyms = normalize_product_synonyms(payload.get("synonyms"))
@@ -4443,7 +4447,7 @@ def distributor_add_product(request):
         sku=sku,
         name=payload.get("name", "Новый товар"),
         category=payload.get("category", "Общее"),
-        brand=payload.get("brand", "AutoTerra"),
+        brand=payload.get("brand", ""),
         description=payload.get("description", ""),
         synonyms=synonyms,
         # Фото — только ссылки, максимум Product.MAX_IMAGES (лишние отсекаются).

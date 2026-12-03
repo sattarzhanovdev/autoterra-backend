@@ -37,6 +37,7 @@ from openpyxl import load_workbook
 from api.models import MAX_PRODUCT_IMAGES, normalize_product_images
 from api.services.product_names import normalize_product_synonyms
 from api.services.product_categories import determine_product_category
+from api.services.catalog_availability import imported_stock_status
 
 
 # Каноническое имя поля -> набор допустимых заголовков (в нижнем регистре).
@@ -385,7 +386,7 @@ def _parse_products_sheet(sheet, *, category_audit=None):
             "wb_article": _norm(_cell(row, mapping, "wb_article")),
             "group_name": _norm(_cell(row, mapping, "group_name")),
             "category": _norm(_cell(row, mapping, "category")) or "Без категории",
-            "brand": _norm(_cell(row, mapping, "brand")) or "AutoTerra",
+            "brand": _norm(_cell(row, mapping, "brand")),
             "_has_brand": "brand" in mapping and bool(_norm(_cell(row, mapping, "brand"))),
             "description": _norm(_cell(row, mapping, "description")),
             "color": _norm(_cell(row, mapping, "color")),
@@ -401,7 +402,7 @@ def _parse_products_sheet(sheet, *, category_audit=None):
             "vat_rate": _norm(_cell(row, mapping, "vat_rate")),
             "_has_price": has_price,
             "_has_quantity": has_quantity,
-            "_has_status": has_status,
+            "_has_status": has_status and bool(_norm(_cell(row, mapping, "status"))),
         }
         if is_one_c:
             if "wb_article" in mapping:
@@ -441,8 +442,12 @@ def _parse_products_sheet(sheet, *, category_audit=None):
             product["price"] = _money(_cell(row, mapping, "price", 0))
         if has_quantity and not is_one_c:
             product["quantity"] = max(_int(_cell(row, mapping, "quantity", 0)), 0)
-        if has_status:
-            product["status"] = _status(_cell(row, mapping, "status", "inStock"))
+        if product["_has_status"]:
+            raw_status = _norm(_cell(row, mapping, "status")).lower()
+            if raw_status not in _STATUS_ALIASES:
+                errors.append(f"Строка {number} ({sku}): неизвестный статус наличия — пропущено.")
+                continue
+            product["status"] = _STATUS_ALIASES[raw_status]
 
         products.append(product)
 
@@ -496,6 +501,10 @@ def upsert_products(distributor, products):
         elif existing is None and "status" not in defaults:
             defaults["status"] = "outOfStock"
 
+        if item.get("_has_quantity") or item.get("_has_status"):
+            quantity = defaults.get("quantity", existing.quantity if existing else 0)
+            defaults["status"] = imported_stock_status(quantity, defaults.get("status"))
+
         if existing is None:
             defaults["is_active"] = True
 
@@ -506,3 +515,51 @@ def upsert_products(distributor, products):
         updated += 0 if was_created else 1
 
     return created, updated
+
+
+def parse_product_brands_workbook(file_obj):
+    """Read authoritative code/brand pairs without requiring price or category.
+
+    Supports a two-column sheet and the existing hierarchical 1C report. Codes
+    are seller SKUs (Код in 1C), never additional manufacturer article numbers.
+    Empty brands do not authorize clearing a previously established brand.
+    """
+    workbook = load_workbook(file_obj, data_only=True)
+    try:
+        sheet = next((workbook[name] for name in workbook.sheetnames
+                      if _norm(name).lower() in ("товары", "products", "товар")), workbook.active)
+        rows = list(sheet.iter_rows(values_only=True))
+        header, mapping = _find_1c_header(rows[:_MAX_HEADER_SCAN])
+        is_one_c = header is not None
+        if not is_one_c:
+            for index, row in enumerate(rows[:_MAX_HEADER_SCAN]):
+                candidate = _map_header_row(row)
+                if {"sku", "brand"}.issubset(candidate):
+                    header, mapping = index, candidate
+                    code = next((col for col, value in enumerate(row)
+                                 if _norm(value).lower() in ("код", "код товара")), None)
+                    if code is not None:
+                        mapping["sku"] = code
+                    break
+        if header is None or not {"sku", "brand"}.issubset(mapping):
+            return {}, ["Нужны колонки «Код» (артикул продавца/SKU) и «Бренд»."]
+        folders = _one_c_group_rows(sheet, rows, header, mapping) if is_one_c else set()
+        brands, errors = {}, []
+        for index, row in enumerate(rows[header + 1:], header + 1):
+            if index in folders:
+                continue
+            brand = _norm(_cell(row, mapping, "brand"))
+            if not brand:
+                continue
+            cell = sheet.cell(index + 1, mapping["sku"] + 1)
+            sku = _identifier(cell)
+            brand_cell = sheet.cell(index + 1, mapping["brand"] + 1)
+            if cell.data_type == "e" or brand_cell.data_type == "e" or not sku or len(sku) > 64 or len(brand) > 128:
+                errors.append(f"Строка {index + 1}: некорректный код или бренд.")
+            elif sku in brands and brands[sku] != brand:
+                errors.append(f"Строка {index + 1}: для кода {sku} указаны разные бренды.")
+            else:
+                brands[sku] = brand
+        return brands, errors
+    finally:
+        workbook.close()

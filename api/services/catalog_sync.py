@@ -5,6 +5,7 @@ from django.db.models import Count, Max, Q
 from django.utils import timezone
 from api.models import Distributor, Product, SyncLog, normalize_product_images
 from api.serializers import coerce_decimal
+from .catalog_availability import imported_stock_status
 
 
 def catalog_revision(distributor):
@@ -60,6 +61,8 @@ def sync_catalog(distributor, items, *, full_sync=False, allow_create=True, sync
                         if item["status"] not in dict(Product.STOCK_CHOICES):
                             raise ValueError("Некорректный статус")
                         product.status = item["status"]
+                    if "quantity" in item or "status" in item:
+                        product.status = imported_stock_status(product.quantity, product.status)
                     if "is_active" in item:
                         if not isinstance(item["is_active"], bool):
                             raise ValueError("is_active должен быть boolean")
