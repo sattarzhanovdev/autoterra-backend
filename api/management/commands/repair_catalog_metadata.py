@@ -18,6 +18,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--distributor", type=int, required=True)
         parser.add_argument("--brands-file", help="Excel с колонками Код и Бренд; без файла бренды не меняются")
+        parser.add_argument("--brands-only", action="store_true", help="Менять только бренды, не трогать наличие")
         parser.add_argument("--apply", action="store_true")
         parser.add_argument("--backup", help="Новый JSON-файл резервной копии, обязателен с --apply")
 
@@ -26,6 +27,8 @@ class Command(BaseCommand):
             raise CommandError("Дистрибьютор не найден.")
         if options["apply"] and not options["backup"]:
             raise CommandError("Для записи укажите --backup /путь/к/новому-файлу.json")
+        if options["brands_only"] and not options["brands_file"]:
+            raise CommandError("Для --brands-only укажите --brands-file.")
         brands = {}
         if options["brands_file"]:
             try:
@@ -50,7 +53,7 @@ class Command(BaseCommand):
             for product in products:
                 brand = brands.get(product.sku, product.brand)
                 status = (quantity_status(product.quantity)
-                          if product.quantity > 0 and product.status == "onOrder" else product.status)
+                          if not options["brands_only"] and product.quantity > 0 and product.status == "onOrder" else product.status)
                 if brand == product.brand and status == product.status:
                     continue
                 brand_count += brand != product.brand
@@ -82,5 +85,6 @@ class Command(BaseCommand):
             for product, change in changes:
                 product.brand = change["after"]["brand"]
                 product.status = change["after"]["status"]
-                product.save(update_fields=["brand", "status"])
+                fields = ["brand"] if options["brands_only"] else ["brand", "status"]
+                product.save(update_fields=fields)
             self.stdout.write(self.style.SUCCESS(f"Исправлено товаров: {len(changes)}. Резервная копия: {backup}"))

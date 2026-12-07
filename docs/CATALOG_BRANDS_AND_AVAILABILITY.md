@@ -93,12 +93,18 @@ venv/bin/python manage.py repair_catalog_metadata --distributor 8 --apply \
 
 ```sh
 venv/bin/python manage.py repair_catalog_metadata --distributor 8 \
-  --brands-file /root/brands.xlsx
+  --brands-file /root/brands.xlsx --brands-only
 
 venv/bin/python manage.py repair_catalog_metadata --distributor 8 \
-  --brands-file /root/brands.xlsx --apply \
+  --brands-file /root/brands.xlsx --brands-only --apply \
   --backup /root/autoterra-catalog-backups/brands-before-20261203.json
 ```
+
+Флаг `--brands-only` исключает изменение наличия, в том числе для товаров
+с положительным остатком и старым статусом «Под заказ». Он требует файл брендов.
+При сохранении обновляются бренд, поисковый индекс и отметка updated_at;
+остальные поля сохраняются. Для исправления наличия запускайте команду отдельно
+без этого флага.
 
 Команда без `--apply` ничего не записывает. С `--apply` резервная копия обязательна,
 создаётся до записи с правами 0600 и содержит before/after для каждой позиции.

@@ -178,6 +178,23 @@ class CatalogMetadataTests(TestCase):
         product.refresh_from_db()
         self.assertEqual(product.status, "onOrder")
 
+    def test_brands_only_preserves_availability_and_all_other_product_data(self):
+        product = self.product()
+        before = Product.objects.values().get(pk=product.pk)
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "brands.xlsx"
+            source.write_bytes(workbook(["Код", "Бренд"], [[product.sku, "Mirka"]]).getvalue())
+            call_command("repair_catalog_metadata", distributor=self.distributor.pk, brands_file=str(source),
+                         brands_only=True, apply=True, backup=str(Path(directory) / "before.json"), stdout=io.StringIO())
+        after = Product.objects.values().get(pk=product.pk)
+        self.assertEqual(after["brand"], "Mirka")
+        for key in before.keys() - {"brand", "search_text", "updated_at"}:
+            self.assertEqual(after[key], before[key], key)
+
+    def test_brands_only_requires_a_file(self):
+        with self.assertRaises(CommandError):
+            call_command("repair_catalog_metadata", distributor=self.distributor.pk, brands_only=True)
+
     def test_existing_backup_is_never_overwritten_and_missing_backup_blocks_apply(self):
         product = self.product()
         with self.assertRaises(CommandError):
