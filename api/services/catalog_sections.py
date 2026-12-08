@@ -1,4 +1,6 @@
-"""Map the owner's reviewed section sheet to the site's existing 12 sections."""
+"""Map reviewed sections and keep aerosol/general enamels separate from basecoat."""
+import json
+from pathlib import Path
 from openpyxl import load_workbook
 from .product_import import _identifier
 
@@ -26,10 +28,33 @@ SECTIONS = {
     'Лакокрасочные материалы': {
         'Грунтовки': 'Грунтовки', 'Добавки и вспомогательные составы': 'Расходники',
         'Колеровочные компоненты': 'Краски базовые', 'Краски 2К': 'Краски 2K',
-        'Краски аэрозольные': 'Краски базовые', 'Краски базовые': 'Краски базовые',
-        'Лаки': 'Лаки', 'Отвердители': 'Отвердители', 'Прочие эмали и краски': 'Краски базовые',
+        'Краски аэрозольные': 'Краски аэрозольные', 'Краски базовые': 'Краски базовые',
+        'Лаки': 'Лаки', 'Отвердители': 'Отвердители', 'Прочие эмали и краски': 'Прочие эмали и краски',
         'Растворители и обезжириватели': 'Растворители', 'Шпатлёвки': 'Шпатлёвки'},
 }
+
+
+def read_audited_sections(distributor_id):
+    """Exact, versioned classifications reviewed against the December export.
+
+    This deliberately does not infer product types from keywords at runtime.
+    Names are included so the repair can reject reused IDs or article codes.
+    """
+    path = Path(__file__).resolve().parent.parent / 'data' / 'autoterra_classification_20261208.json'
+    profile = json.loads(path.read_text(encoding='utf-8'))
+    if distributor_id != profile['distributor_id']:
+        raise ValueError('Проверенное распределение предназначено только для дистрибьютора 8.')
+    result = {}
+    seen_ids = set()
+    valid = {(category, group) for groups in SECTIONS.values() for group, category in groups.items()}
+    for pk, sku, name, category, group in profile['products']:
+        if not isinstance(pk, int) or not sku or not name or sku in result or pk in seen_ids or (category, group) not in valid:
+            raise ValueError('Некорректная или повторная запись в проверенном распределении.')
+        seen_ids.add(pk)
+        result[sku] = {'id': pk, 'name': name, 'category': category, 'group_name': group}
+    if len(result) != profile['reviewed_count']:
+        raise ValueError('Количество записей в проверенном распределении не совпало.')
+    return result
 
 
 def read_reviewed_sections(path, distributor_id):
