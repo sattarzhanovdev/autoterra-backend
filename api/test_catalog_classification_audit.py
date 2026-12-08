@@ -63,7 +63,7 @@ class AuditedClassificationCommandTests(TestCase):
                 sku=sku,name=row['name'],category='Краски базовые',group_name='Старая группа',category_locked=True,
                 brand='Клиентский бренд',price=Decimal('123.45'),quantity=7,status='inStock'))
         self.mock_reader = patch('api.management.commands.repair_catalog_sections.read_audited_sections', return_value=self.rows)
-        self.mock_reader.start()
+        self.reader_mock = self.mock_reader.start()
         self.addCleanup(self.mock_reader.stop)
 
     def run_command(self, **kwargs):
@@ -97,6 +97,18 @@ class AuditedClassificationCommandTests(TestCase):
                 self.assertFalse(self.backup.exists())
                 self.assertFalse(Product.objects.exclude(group_name='Старая группа').exists())
                 Product.objects.filter(pk=p.pk).update(name=self.rows['00024215']['name'],sku='00024215')
+
+    def test_verified_branded_name_is_accepted_without_relaxing_other_name_checks(self):
+        row = read_audited_sections(8)['00-00018505']
+        self.assertEqual(row['accepted_names'], [
+            '2205 Покрытие противопылевое липкое для стен ОСК 2STN 5л.'])
+        product = Product.objects.create(pk=row['id'],distributor=self.distributor,
+            sku='00-00018505',name=row['accepted_names'][0],category='Краски базовые',brand='2STN')
+        self.reader_mock.return_value = {product.sku: row}
+        self.run_command(apply=True,backup=str(self.backup))
+        product.refresh_from_db()
+        self.assertEqual((product.category,product.group_name,product.name,product.brand),
+            ('Расходники','Маскировка и укрытие',row['accepted_names'][0],'2STN'))
 
     def test_uncovered_records_are_listed_and_untouched(self):
         p=Product.objects.create(distributor=self.distributor,sku='UNREVIEWED',name='Неизвестный товар',category='Инструменты')

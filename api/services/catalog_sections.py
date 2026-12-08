@@ -51,7 +51,11 @@ def read_audited_sections(distributor_id):
         if not isinstance(pk, int) or not sku or not name or sku in result or pk in seen_ids or (category, group) not in valid:
             raise ValueError('Некорректная или повторная запись в проверенном распределении.')
         seen_ids.add(pk)
-        result[sku] = {'id': pk, 'name': name, 'category': category, 'group_name': group}
+        accepted_names = profile.get('accepted_names', {}).get(sku, [])
+        if not isinstance(accepted_names, list) or any(not isinstance(n, str) or not n.strip() for n in accepted_names):
+            raise ValueError('Некорректные подтверждённые наименования товара.')
+        result[sku] = {'id': pk, 'name': name, 'category': category, 'group_name': group,
+                       'accepted_names': accepted_names}
     if len(result) != profile['reviewed_count']:
         raise ValueError('Количество записей в проверенном распределении не совпало.')
     return result

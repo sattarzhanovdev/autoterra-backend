@@ -37,7 +37,8 @@ class Command(BaseCommand):
             missing = sorted(set(reviewed) - set(stored))
             mismatched = [sku for sku, row in reviewed.items() if sku in stored and row['id'] != stored[sku].pk]
             renamed = [sku for sku, row in reviewed.items() if sku in stored and
-                       stored[sku].name.strip() != row['name'].strip()] if options['audited'] else []
+                       stored[sku].name.strip() not in {n.strip() for n in
+                           [row['name'], *row.get('accepted_names', [])]}] if options['audited'] else []
             if missing or mismatched or renamed:
                 raise CommandError(f'Коды не найдены: {missing[:15]}; ID не совпали: {mismatched[:15]}; '
                                    f'Названия изменились: {renamed[:15]}. Ничего не изменено.')
