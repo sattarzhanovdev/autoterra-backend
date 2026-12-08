@@ -3679,15 +3679,16 @@ def _process_cml_import(filepath, distributor):
         # Split ID if it contains '#' (CML property separator)
         ext_id = ext_id.split("#")[0]
 
+        existing = Product.objects.filter(distributor=distributor, external_id=ext_id).first()
+        defaults = {
+            "name": name or "Без названия", "sku": sku or ext_id, "is_active": True,
+        }
+        if existing is None or not existing.category_locked:
+            defaults["category"] = "1C Import"
         Product.objects.update_or_create(
             distributor=distributor,
             external_id=ext_id,
-            defaults={
-                "name": name or "Без названия",
-                "sku": sku or ext_id,
-                "category": "1C Import",
-                "is_active": True
-            }
+            defaults=defaults,
         )
 
 def _process_cml_offers(filepath, distributor):
@@ -4511,6 +4512,9 @@ def distributor_stock_upload(request):
             if 'isActive' in raw:
                 defaults['is_active'] = _bool(raw['isActive'])
             with transaction.atomic():
+                existing = Product.objects.filter(distributor=distributor, sku=sku).first()
+                if existing is not None and existing.category_locked:
+                    defaults.pop('category', None)
                 product, was_created = Product.objects.update_or_create(distributor=distributor, sku=sku, defaults=defaults)
                 _log_audit(request, 'Stock updated', product, {'fields': list(defaults)})
             created += int(was_created)

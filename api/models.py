@@ -589,6 +589,8 @@ class Product(models.Model):
         help_text='Список альтернативных названий, например ["пленка", "укрывной материал"]. В Excel — через «;».')
     search_text = models.TextField(default="", editable=False)
     category = models.CharField("Категория", max_length=128)
+    category_locked = models.BooleanField("Распределение проверено", default=False,
+        help_text="Не перезаписывать проверенные раздел и группу при автоматическом импорте.")
     brand = models.CharField("Бренд", max_length=128, blank=True, default="",
                              help_text="Реальный производитель из колонки «Бренд». Не указан — оставьте пустым.")
     description = models.TextField("Описание", blank=True)

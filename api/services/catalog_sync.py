@@ -40,6 +40,8 @@ def sync_catalog(distributor, items, *, full_sync=False, allow_create=True, sync
                         raise ValueError("Product not found")
                     product = product or Product(distributor=distributor, sku=sku or external, name="Новый товар", category="Без категории", quantity=0, status="outOfStock", price=Decimal(0))
                     for key in text_fields & item.keys():
+                        if product.category_locked and key in ("category", "group_name"):
+                            continue
                         if item[key] is None and key != "external_id":
                             raise ValueError(f"Некорректное поле {key}")
                         setattr(product, key, str(item[key]).strip() if item[key] is not None else None)

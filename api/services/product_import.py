@@ -42,11 +42,11 @@ from api.services.catalog_availability import imported_stock_status
 
 # Каноническое имя поля -> набор допустимых заголовков (в нижнем регистре).
 _HEADER_SYNONYMS = {
-    "group_name": ["группа", "group"],
+    "group_name": ["группа", "group", "подкатегория"],
     "sku": ["артикул продавца", "артикул", "sku", "код", "код товара", "article"],
     "wb_article": ["артикул wb", "wb", "артикул вб"],
     "name": ["наименование", "название", "name", "product name", "товар", "номенклатура"],
-    "category": ["категория продавца", "категория", "category"],
+    "category": ["категория продавца", "категория", "category", "раздел"],
     "brand": ["бренд", "brand", "производитель"],
     "description": ["описание", "description"],
     "synonyms": ["синонимы", "альтернативные названия", "synonyms"],
@@ -404,6 +404,18 @@ def _parse_products_sheet(sheet, *, category_audit=None):
             "_has_quantity": has_quantity,
             "_has_status": has_status and bool(_norm(_cell(row, mapping, "status"))),
         }
+        # The reviewed owner export uses section/subsection, not legacy mixed
+        # 1C folders. Use the same mapping for initial import and later repairs.
+        if not is_one_c and any(_norm(value).lower() == "подкатегория" for value in rows[header_idx]):
+            from .catalog_sections import SECTIONS
+            section = _norm(_cell(row, mapping, "category"))
+            group = _norm(_cell(row, mapping, "group_name"))
+            reviewed_category = SECTIONS.get(section, {}).get(group)
+            if reviewed_category is None:
+                errors.append(f"Строка {number} ({sku}): неизвестный раздел/подкатегория — пропущено.")
+                continue
+            product["category"] = reviewed_category
+            product["_category_reviewed"] = True
         if is_one_c:
             if "wb_article" in mapping:
                 product["wb_article"] = _identifier(sheet.cell(number, mapping["wb_article"] + 1))
@@ -480,6 +492,11 @@ def upsert_products(distributor, products):
         defaults = {field: item[field] for field in _MODEL_FIELDS if field != "sku" and field in item}
 
         existing = Product.objects.filter(distributor=distributor, sku=item["sku"]).first()
+        if existing is not None and existing.category_locked:
+            defaults.pop("category", None)
+            defaults.pop("group_name", None)
+        if item.get("_category_reviewed"):
+            defaults["category_locked"] = True
         if existing is not None and not item.get("_has_brand", "brand" in item):
             defaults.pop("brand", None)
 
