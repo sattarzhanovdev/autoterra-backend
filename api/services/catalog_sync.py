@@ -40,6 +40,8 @@ def sync_catalog(distributor, items, *, full_sync=False, allow_create=True, sync
                         raise ValueError("Product not found")
                     product = product or Product(distributor=distributor, sku=sku or external, name="Новый товар", category="Без категории", quantity=0, status="outOfStock", price=Decimal(0))
                     for key in text_fields & item.keys():
+                        if product.description_locked and key == "description":
+                            continue
                         if product.category_locked and key in ("category", "group_name"):
                             continue
                         if item[key] is None and key != "external_id":
@@ -72,7 +74,7 @@ def sync_catalog(distributor, items, *, full_sync=False, allow_create=True, sync
                     elif full_sync:
                         product.is_active = True
                     for field in ("images", "synonyms"):
-                        if field in item:
+                        if field in item and not (field == "images" and product.images_locked):
                             setattr(product, field, normalize_product_images(item[field]) if field == "images" else item[field])
                     product.full_clean(exclude=["search_text"])
                     product.save()

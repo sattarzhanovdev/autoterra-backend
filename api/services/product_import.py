@@ -492,6 +492,10 @@ def upsert_products(distributor, products):
         defaults = {field: item[field] for field in _MODEL_FIELDS if field != "sku" and field in item}
 
         existing = Product.objects.filter(distributor=distributor, sku=item["sku"]).first()
+        if existing is not None and existing.description_locked:
+            defaults.pop("description", None)
+        if existing is not None and existing.images_locked:
+            defaults.pop("images", None)
         if existing is not None and existing.category_locked:
             defaults.pop("category", None)
             defaults.pop("group_name", None)

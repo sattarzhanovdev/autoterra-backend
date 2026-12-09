@@ -276,3 +276,6 @@ PASSWORD_RECOVERY_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# Absolute links must use the public backend origin, independently of proxy headers.
+PRODUCT_PHOTO_BASE_URL = os.environ.get("PRODUCT_PHOTO_BASE_URL", "https://autoterra.shop")

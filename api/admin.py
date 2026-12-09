@@ -19,6 +19,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from .product_admin_forms import ProductAdminForm, brand_discount_form
 from .forms import ProductExcelImportForm
 from .order_admin_forms import OrderAdminForm, OrderItemCommandFormSet, OrderMutationReasonForm, OrderStatusCommandForm
 from .services import orders as order_service
@@ -200,6 +201,10 @@ class ClientBrandDiscountInline(admin.TabularInline):
     model = ClientBrandDiscount
     extra = 0
     fields = ("brand", "percent")
+
+    def get_formset(self, request, obj=None, **kwargs):
+        kwargs["form"] = brand_discount_form(obj.distributor_id if obj else None)
+        return super().get_formset(request, obj, **kwargs)
 
     def _allowed(self, request, obj):
         role = getattr(getattr(request.user, "profile", None), "role", None)
@@ -493,23 +498,6 @@ class StoreAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at",)
 
 
-class ProductAdminForm(forms.ModelForm):
-    synonyms = forms.CharField(label="Синонимы", required=False,
-        widget=forms.Textarea(attrs={"rows": 3}), help_text="Альтернативные названия через «;»")
-
-    class Meta:
-        model = Product
-        fields = "__all__"
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.initial["synonyms"] = "; ".join(self.instance.synonyms or [])
-
-    def clean_synonyms(self):
-        from api.services.product_names import normalize_product_synonyms
-        return normalize_product_synonyms(self.cleaned_data["synonyms"])
-
-
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductAdminForm
@@ -517,7 +505,29 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = ("id", "sku", "external_id", "name", "category", "brand", "distributor", "quantity", "status", "price", "photo_preview")
     list_filter = ("status", "category", "brand", "distributor")
     search_fields = ("sku", "external_id", "name", "category", "brand", "distributor__name")
-    readonly_fields = ("updated_at", "photo_preview")
+    readonly_fields = ("updated_at", "photo_gallery")
+    fieldsets = (
+        ("Товар", {"fields": ("distributor", "sku", "external_id", "wb_article", "name", "brand", "is_active")}),
+        ("Описание", {"fields": ("description", "description_locked"),
+            "description": "После ручного изменения описание автоматически защищается от импорта. Для возврата к данным поставщика снимите защиту, не меняя текст, и сохраните."}),
+        ("Фотографии", {"fields": ("photo_gallery", "images", "uploaded_photos", "images_locked"),
+            "description": "Заменяйте фото с чужими надписями собственными изображениями. Первая ссылка — главное фото. Ручные изменения автоматически защищаются от импорта."}),
+        ("SEO", {"fields": ("seo_title", "seo_description"),
+            "description": "Если поля пустые, заголовок и краткое описание формируются из данных товара. Позиции в поиске зависят также от индексации и качества содержания."}),
+        ("Раздел и поиск", {"fields": ("category", "group_name", "category_locked", "synonyms")}),
+        ("Характеристики", {"fields": ("color", "barcode", "video_url", "volume", "weight", "package_height", "package_length", "package_width", "tnved", "vat_rate"), "classes": ("collapse",)}),
+        ("Цена и наличие", {"fields": ("price", "quantity", "status", "updated_at")}),
+    )
+
+    def save_model(self, request, obj, form, change):
+        from django.core.files.storage import default_storage
+        stored = form.apply_editorial_changes()
+        try:
+            super().save_model(request, obj, form, change)
+        except Exception:
+            for name in stored:
+                default_storage.delete(name)
+            raise
 
     def get_search_results(self, request, queryset, search_term):
         from api.services.search import search_products
@@ -525,15 +535,16 @@ class ProductAdmin(admin.ModelAdmin):
 
     @admin.display(description="Фото")
     def photo_preview(self, obj):
-        """Первое фото + счётчик — быстрый способ проверить импорт ссылок."""
         urls = obj.images or []
         if not urls:
             return "—"
-        return format_html(
-            '<a href="{}" target="_blank"><img src="{}" style="height:36px;border-radius:4px" '
-            'onerror="this.style.display=\'none\'"></a> {}/{}',
-            urls[0], urls[0], len(urls), MAX_PRODUCT_IMAGES,
-        )
+        return format_html('<img src="{}" alt="" loading="lazy" style="height:36px;max-width:60px;object-fit:contain"> {}', urls[0], len(urls))
+
+    @admin.display(description="Текущие фотографии")
+    def photo_gallery(self, obj):
+        from django.utils.html import format_html_join
+        return format_html_join(" ", '<a href="{}" target="_blank" rel="noopener"><img src="{}" alt="Фото товара" loading="lazy" style="max-width:150px;max-height:150px;object-fit:contain"></a>',
+                                ((url, url) for url in (getattr(obj, "images", None) or []))) or "Нет фотографий"
 
     def get_urls(self):
         urls = super().get_urls()

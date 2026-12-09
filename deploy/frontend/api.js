@@ -572,18 +572,32 @@
 
   function renderProduct(root, p) {
     var st = stockInfo(p);
-    document.title = p.name + ' — купить в Перми | АвтоТерра';
+    document.title = p.seoTitle || p.name + ' — купить в Перми | АвтоТерра';
     // Описание для поисковиков и мессенджеров — из описания товара или из названия, артикула и бренда.
-    var about = (p.description ? String(p.description).replace(/\s+/g, ' ') : p.name + ' — купить в Перми в АвтоТерра. Артикул ' + p.sku + (p.brand ? ', ' + p.brand : '') + '.').slice(0, 160);
+    var about = p.seoDescription || (p.description ? String(p.description).replace(/\s+/g, ' ') : p.name + ' — купить в Перми в АвтоТерра. Артикул ' + p.sku + (p.brand ? ', ' + p.brand : '') + '.').slice(0, 160);
     [['name', 'description'], ['property', 'og:description']].forEach(function (m) {
       var el = document.head.querySelector('meta[' + m[0] + '="' + m[1] + '"]');
       if (!el) { el = document.createElement('meta'); el.setAttribute(m[0], m[1]); document.head.appendChild(el); }
       el.setAttribute('content', about);
     });
     var ogTitle = document.head.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.setAttribute('content', p.name);
+    if (!ogTitle) { ogTitle = document.createElement('meta'); ogTitle.setAttribute('property', 'og:title'); document.head.appendChild(ogTitle); }
+    ogTitle.setAttribute('content', document.title);
     var ogImage = document.head.querySelector('meta[property="og:image"]');
     if (ogImage && p.images && p.images[0]) ogImage.setAttribute('content', p.images[0]);
+    var canonicalUrl = new URL('/product.html', location.origin);
+    canonicalUrl.searchParams.set('id', p.id);
+    canonicalUrl.searchParams.set('sku', p.sku);
+    var canonical = document.head.querySelector('link[rel="canonical"]');
+    if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+    canonical.href = canonicalUrl.href;
+    var structured = document.getElementById('at-product-schema');
+    if (!structured) { structured = document.createElement('script'); structured.id = 'at-product-schema'; structured.type = 'application/ld+json'; document.head.appendChild(structured); }
+    var schema = {'@context': 'https://schema.org', '@type': 'Product', name: p.name,
+      sku: p.sku, description: p.description || about, url: canonicalUrl.href};
+    if (p.brand) schema.brand = {'@type': 'Brand', name: p.brand};
+    if (p.images && p.images.length) schema.image = p.images;
+    structured.textContent = JSON.stringify(schema);
     var h1 = document.querySelector('.pagehead__title');
     if (h1) h1.textContent = p.name;
     var crumbs = document.querySelector('.crumbs ol');

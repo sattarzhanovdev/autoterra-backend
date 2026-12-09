@@ -594,6 +594,10 @@ class Product(models.Model):
     brand = models.CharField("Бренд", max_length=128, blank=True, default="",
                              help_text="Реальный производитель из колонки «Бренд». Не указан — оставьте пустым.")
     description = models.TextField("Описание", blank=True)
+    description_locked = models.BooleanField("Сохранять ручное описание при импорте", default=False)
+    images_locked = models.BooleanField("Сохранять ручные фотографии при импорте", default=False)
+    seo_title = models.CharField("SEO-заголовок", max_length=255, blank=True)
+    seo_description = models.CharField("SEO-описание", max_length=320, blank=True)
     color = models.CharField("Цвет", max_length=128, blank=True)
     barcode = models.CharField("Баркод", max_length=64, blank=True, db_index=True)
     images = models.JSONField(

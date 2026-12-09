@@ -31,3 +31,6 @@ private_knowledge/
 google-drive-service-account.json
 *-service-account.json
 credentials*.json
+
+# Optional frontend regression checks.
+deploy/frontend/node_modules/

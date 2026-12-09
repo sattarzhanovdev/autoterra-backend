@@ -1,9 +1,11 @@
+from .product_photos import product_photo
 from . import knowledge_views
 from django.urls import path
 
 from . import finance_views, password_reset, schema, views
 
 urlpatterns = [
+    path("product-photos/<uuid:photo_id>.webp", product_photo, name="product-photo"),
     path("catalog-state/", views.catalog_state),
     path("app-version/", views.android_version),
     path("clients/<int:client_id>/brand-discounts/", views.client_brand_discounts),

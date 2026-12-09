@@ -961,6 +961,8 @@ def _format_product(product, client=None):
         "category": product.category,
         "brand": product.brand,
         "description": product.description or None,
+        "seoTitle": product.seo_title or None,
+        "seoDescription": product.seo_description or None,
         "color": product.color or None,
         "barcode": product.barcode or None,
         "images": product.images or [],
@@ -4513,6 +4515,10 @@ def distributor_stock_upload(request):
                 defaults['is_active'] = _bool(raw['isActive'])
             with transaction.atomic():
                 existing = Product.objects.filter(distributor=distributor, sku=sku).first()
+                if existing is not None and existing.description_locked:
+                    defaults.pop('description', None)
+                if existing is not None and existing.images_locked:
+                    defaults.pop('images', None)
                 if existing is not None and existing.category_locked:
                     defaults.pop('category', None)
                 product, was_created = Product.objects.update_or_create(distributor=distributor, sku=sku, defaults=defaults)
