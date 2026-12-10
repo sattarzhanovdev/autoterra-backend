@@ -51,6 +51,13 @@ class ProductPhotosField(forms.FileField):
 
 
 class ProductAdminForm(forms.ModelForm):
+    category = forms.ChoiceField(label="Категория", choices=())
+    group_name = forms.ChoiceField(label="Группа", required=False, choices=(),
+        help_text="Группы зависят от выбранной категории. Ручное распределение сохраняется при импорте.")
+
+    class Media:
+        js = ("admin/product_sections.js",)
+
     synonyms = forms.CharField(label="Синонимы", required=False,
         widget=forms.Textarea(attrs={"rows": 3}), help_text="Альтернативные названия через «;»")
     images = forms.CharField(label="Фотографии (ссылки и порядок)", required=False,
@@ -68,6 +75,29 @@ class ProductAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.initial["synonyms"] = "; ".join(self.instance.synonyms or [])
         self.initial["images"] = "\n".join(self.instance.images or [])
+        from .services.catalog_section_choices import category_groups
+        supplier = self.data.get(self.add_prefix("distributor")) if self.is_bound else self.initial.get("distributor")
+        try:
+            supplier = int(supplier) if supplier else self.instance.distributor_id
+        except (ValueError, TypeError):
+            supplier = None
+        self.section_groups = category_groups(supplier)
+        self.original_section = (self.instance.category, self.instance.group_name)
+        old_category, old_group = self.original_section
+        # Keep an imported legacy value visible on its own card. It may only be
+        # submitted unchanged, rather than offered on all products.
+        if old_category:
+            self.section_groups.setdefault(old_category, [])
+        category = self.data.get(self.add_prefix("category"), "") if self.is_bound else self.initial.get("category", old_category)
+        groups = list(self.section_groups.get(category, []))
+        if category == old_category and old_group and old_group not in groups:
+            groups.append(old_group)
+        self.fields["category"].choices = [("", "Выберите категорию")] + [(name, name) for name in self.section_groups]
+        self.fields["group_name"].choices = [("", "Выберите группу")] + [(name, name) for name in groups]
+        client_groups = {key: list(values) for key, values in self.section_groups.items()}
+        if old_category and old_group and old_group not in client_groups[old_category]:
+            client_groups[old_category].append(old_group)
+        self.fields["group_name"].widget.attrs["data-category-groups"] = json.dumps(client_groups, ensure_ascii=False)
 
     def clean_synonyms(self):
         return normalize_product_synonyms(self.cleaned_data["synonyms"])
@@ -86,12 +116,18 @@ class ProductAdminForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        category, group = data.get("category"), data.get("group_name")
+        if category and group and group not in self.section_groups.get(category, []):
+            if (category, group) != self.original_section:
+                self.add_error("group_name", "Выберите группу выбранной категории.")
         if len(data.get("images", [])) + len(data.get("uploaded_photos", [])) > MAX_PRODUCT_IMAGES:
             self.add_error("uploaded_photos", f"Всего может быть не более {MAX_PRODUCT_IMAGES} фотографий. Удалите лишние ссылки.")
         return data
 
     def apply_editorial_changes(self):
         product = self.instance
+        if {"category", "group_name"}.intersection(self.changed_data):
+            product.category_locked = True
         if "description" in self.changed_data:
             product.description_locked = True
         if "images" in self.changed_data or self.cleaned_data.get("uploaded_photos"):

@@ -2060,6 +2060,7 @@ class KnowledgeDriveFile(models.Model):
 class RegistrationEmailDelivery(models.Model):
     """Durable registration email outbox; SMTP failures remain retryable."""
     client = models.OneToOneField(ClientProfile, on_delete=models.CASCADE, related_name="registration_email")
+    delivered_recipients = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     attempts = models.PositiveIntegerField(default=0)

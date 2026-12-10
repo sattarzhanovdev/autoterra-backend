@@ -215,6 +215,13 @@ REGISTRATION_NOTIFICATION_EMAILS = [
     if addr.strip()
 ]
 
+# Additional registration-only recipients; primary recipients stay unchanged.
+REGISTRATION_NOTIFICATION_COPY_EMAILS = [
+    addr.strip() for addr in os.environ.get(
+        "REGISTRATION_NOTIFICATION_COPY_EMAILS", "avtoperm1@gmail.com"
+    ).split(",") if addr.strip()
+]
+
 # ── Payments: YooKassa (ЮKassa / YooMoney для бизнеса) ─────────────────────────
 # shopId и секретный ключ берутся из личного кабинета ЮKassa.
 # https://yookassa.ru/my  → Настройки → Магазин.

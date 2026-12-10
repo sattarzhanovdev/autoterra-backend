@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from . import test_registration_email as registration
 
 
-@override_settings(EMAIL_BACKEND=registration.LOCMEM, DEFAULT_FROM_EMAIL="no-reply@autoterra.ru")
+@override_settings(EMAIL_BACKEND=registration.LOCMEM, REGISTRATION_NOTIFICATION_COPY_EMAILS=[], DEFAULT_FROM_EMAIL="no-reply@autoterra.ru")
 class RegistrationEmailRetryTests(TestCase):
     setUp = registration.RegistrationEmailTests.setUp
     _register = registration.RegistrationEmailTests._register

@@ -323,16 +323,16 @@ def _link_referral(client, code):
     return referral
 
 
-def _deliver_registration_email(client):
+def _deliver_registration_email(client, recipients=None):
     """Render and send a registration email; the outbox handles failures.
 
     Вызывается ПОСЛЕ коммита транзакции: SMTP держит соединение до
     EMAIL_TIMEOUT секунд, и письмо о клиенте, чья транзакция откатилась,
     никому не нужно.
     """
-    recipients = getattr(settings, "REGISTRATION_NOTIFICATION_EMAILS", None) or [
-        "zavtoterra@yandex.ru"
-    ]
+    if recipients is None:
+        from .services.registration_emails import registration_recipients
+        recipients = registration_recipients()
 
     try:
         from django.core.mail import EmailMultiAlternatives

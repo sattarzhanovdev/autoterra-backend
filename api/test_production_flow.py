@@ -13,7 +13,8 @@ from .services.stock import restore_order_stock
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
                    ORDER_NOTIFICATION_EMAILS=['orders@example.com'],
-                   REGISTRATION_NOTIFICATION_EMAILS=['registrations@example.com'])
+                   REGISTRATION_NOTIFICATION_EMAILS=['registrations@example.com'],
+                   REGISTRATION_NOTIFICATION_COPY_EMAILS=[])
 class ProductionFlowTests(TestCase):
     def setUp(self):
         self.manager = self.user('manager', 'manager')

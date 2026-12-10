@@ -15,7 +15,7 @@ from .models import ClientProfile, Distributor, Region, Store
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
 
 
-@override_settings(EMAIL_BACKEND=LOCMEM, DEFAULT_FROM_EMAIL="no-reply@autoterra.ru")
+@override_settings(EMAIL_BACKEND=LOCMEM, REGISTRATION_NOTIFICATION_COPY_EMAILS=[], DEFAULT_FROM_EMAIL="no-reply@autoterra.ru")
 class RegistrationEmailTests(TestCase):
     def setUp(self):
         self.http = Client()
@@ -179,7 +179,7 @@ class RegistrationEmailTests(TestCase):
     )
     def test_recipients_configurable(self):
         self._register()
-        self.assertEqual(mail.outbox[0].to, ["a@example.com", "b@example.com"])
+        self.assertEqual([message.to for message in mail.outbox], [["a@example.com"], ["b@example.com"]])
 
     def test_password_is_not_logged(self):
         with self.assertLogs("api.views", level="INFO") as logs:
@@ -191,7 +191,7 @@ class RegistrationEmailTests(TestCase):
         self.assertIn("+79001112233", joined)
 
 
-@override_settings(EMAIL_BACKEND=LOCMEM)
+@override_settings(EMAIL_BACKEND=LOCMEM, REGISTRATION_NOTIFICATION_COPY_EMAILS=[])
 class RegistrationEmailTransactionTests(TransactionTestCase):
     """Отдельно от TestCase: тот сам оборачивает тест в транзакцию, и внутри
     него нельзя отличить транзакцию вьюхи от транзакции тестового окружения."""
